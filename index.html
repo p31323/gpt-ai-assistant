@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>擂台坦克對戰</title>
+<meta name="description" content="3D 擂台坦克對戰，單人預設第一人稱＋小地圖，同機多人共用俯視畫面。用機槍、大砲和撞擊，把對手擊毀或推出擂台。">
+<style>
+  :root { --bg:#14171b; --panel:rgba(20,24,28,.88); --line:#3a424b; --text:#e8ecef; --muted:#9aa5ae; --accent:#d9a441; --blue:#3b82f6; --red:#ef4444; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif; overflow:hidden; touch-action:none; user-select:none; -webkit-user-select:none; }
+  #game { position:fixed; inset:0; }
+  #game canvas { display:block; width:100%; height:100%; }
+  .hidden { display:none !important; }
+  .screen { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(10,12,14,.78); z-index:20; padding:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 20px; max-width:760px; width:100%; max-height:100%; overflow:auto; touch-action:pan-y; }
+  h1 { margin:0 0 4px; font-size:26px; letter-spacing:2px; color:var(--accent); }
+  h2 { margin:14px 0 8px; font-size:16px; color:var(--muted); font-weight:600; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:8px; }
+  .seat { display:grid; grid-template-columns:70px repeat(4, minmax(0,1fr)); gap:6px; align-items:center; margin-bottom:6px; }
+  .seat .lbl { font-weight:700; display:flex; align-items:center; gap:6px; }
+  .dot { width:12px; height:12px; border-radius:50%; display:inline-block; }
+  select, input[type=text] { width:100%; background:#1f252b; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 6px; font-size:14px; font-family:inherit; }
+  .opts { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px 12px; }
+  .opts label { font-size:13px; color:var(--muted); display:block; }
+  button { font-family:inherit; cursor:pointer; background:#2a323a; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 14px; font-size:15px; }
+  button:hover { background:#34404a; }
+  button.primary { background:var(--accent); color:#1b1406; border-color:#b88a33; font-weight:700; }
+  button.primary:hover { background:#e6b453; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:14px; }
+  .err { color:#ff8b7a; font-size:14px; min-height:18px; margin-top:8px; }
+  .stats { color:var(--muted); font-size:13px; }
+  .help { font-size:13px; line-height:1.7; color:#c9d1d7; background:#1a1f24; border-radius:8px; padding:10px 12px; margin-top:10px; }
+  .help b { color:var(--accent); }
+  /* HUD */
+  #hud { position:fixed; inset:0; pointer-events:none; z-index:10; }
+  #topbar { position:absolute; top:6px; left:6px; right:6px; display:flex; gap:6px; justify-content:center; align-items:flex-start; }
+  .pnl { background:var(--panel); border:1px solid var(--line); border-left:4px solid #888; border-radius:8px; padding:5px 8px; width:170px; font-size:12px; }
+  .pnl.dead { opacity:.4; }
+  .pnl .nm { display:flex; justify-content:space-between; font-weight:700; margin-bottom:3px; }
+  .bar { height:7px; background:#30363c; border-radius:4px; overflow:hidden; margin:2px 0; }
+  .bar > i { display:block; height:100%; width:100%; background:#4ade80; transition:width .1s; }
+  .bar.heat > i { background:#f59e0b; }
+  .bar.heat.over > i { background:#ef4444; }
+  .cds { display:flex; gap:4px; margin-top:3px; }
+  .cd { flex:1; font-size:11px; text-align:center; border-radius:4px; padding:1px 0; background:#2f6b3c; }
+  .cd.wait { background:#3a3f45; color:#88919a; }
+  .item { color:var(--accent); font-size:11px; height:14px; }
+  #timerBox { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:4px 12px; text-align:center; min-width:96px; }
+  #timer { font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; }
+  #timer.sd { color:#ff6b5b; }
+  #score { font-size:12px; color:var(--muted); }
+  #banner { position:absolute; top:38%; left:0; right:0; text-align:center; font-size:54px; font-weight:900; letter-spacing:4px; text-shadow:0 4px 18px rgba(0,0,0,.8); color:#fff; pointer-events:none; }
+  #banner small { display:block; font-size:20px; font-weight:600; letter-spacing:1px; color:#dfe5ea; margin-top:6px; }
+  #floaters { position:absolute; inset:0; }
+  .flt { position:absolute; transform:translate(-50%,-100%); width:46px; pointer-events:none; }
+  .flt .bar { height:5px; margin:0; }
+  .flt.obs { width:auto; font-size:11px; letter-spacing:1px; color:#f3e7c9; text-shadow:0 1px 3px #000; white-space:nowrap; }
+  .flt .tag { font-size:10px; text-align:center; color:var(--accent); text-shadow:0 1px 3px #000; white-space:nowrap; }
+  #pauseBtn { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); pointer-events:auto; padding:6px 14px; font-size:14px; opacity:.8; }
+  /* touch */
+  #touch { position:fixed; inset:0; z-index:11; pointer-events:none; }
+  #joyZone { position:absolute; left:0; top:25%; width:45%; bottom:0; pointer-events:auto; }
+  #aimZone { position:absolute; right:0; top:25%; width:55%; bottom:0; pointer-events:auto; }
+  .joy { position:absolute; width:120px; height:120px; margin:-60px 0 0 -60px; border-radius:50%; border:2px solid rgba(255,255,255,.35); background:rgba(255,255,255,.06); pointer-events:none; }
+  .knob { position:absolute; left:50%; top:50%; width:54px; height:54px; margin:-27px 0 0 -27px; border-radius:50%; background:rgba(255,255,255,.4); }
+  .tbtn { position:absolute; border-radius:50%; background:rgba(30,35,40,.7); border:2px solid rgba(255,255,255,.45); color:#fff; font-size:15px; font-weight:700; display:flex; align-items:center; justify-content:center; pointer-events:auto; }
+  .tbtn.on { background:rgba(217,164,65,.75); }
+  #btnMG { width:84px; height:84px; right:20px; bottom:20px; }
+  #btnCannon { width:74px; height:74px; right:112px; bottom:30px; }
+  #btnRam { width:64px; height:64px; right:40px; bottom:114px; }
+  #btnPauseT { width:48px; height:48px; left:12px; top:27%; font-size:12px; }
+  #btnTarget { width:58px; height:58px; right:126px; bottom:118px; font-size:12px; }
+  #minimap { position:fixed; right:8px; top:84px; width:150px; height:150px; z-index:12; pointer-events:none; border-radius:50%; }
+  @media (max-width:900px) { #minimap { width:108px; height:108px; top:64px; } }
+  @media (orientation:landscape) and (max-height:380px) { #minimap { width:clamp(62px,22vh,84px); height:clamp(62px,22vh,84px); top:58px; } }
+  #rotateHint { position:fixed; inset:0; z-index:50; background:#111; display:none; align-items:center; justify-content:center; font-size:20px; text-align:center; padding:20px; }
+  @media (orientation:portrait) and (pointer:coarse) { #rotateHint.need { display:flex; } }
+  /* fx panel */
+  .screen.side { justify-content:flex-end; background:rgba(10,12,14,.2); }
+  .screen.side .card { max-width:380px; }
+  .fxrow { display:flex; gap:10px; align-items:flex-start; padding:7px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .fxrow input[type=checkbox] { width:20px; height:20px; margin-top:1px; accent-color:var(--accent); flex:none; }
+  .fxrow small { display:block; color:var(--muted); font-size:12px; margin-top:2px; }
+  .fxrow input[type=range] { width:100%; accent-color:var(--accent); }
+  #fps { position:fixed; left:8px; bottom:8px; z-index:30; background:rgba(0,0,0,.65); color:#9ef59e; font:12px/1.4 ui-monospace,monospace; padding:4px 8px; border-radius:6px; pointer-events:none; white-space:pre; }
+  /* guide */
+  .tabs { display:flex; gap:6px; margin:6px 0 10px; }
+  .tabs button { padding:6px 14px; font-size:14px; }
+  .tabs button.on { background:var(--accent); color:#1b1406; border-color:#b88a33; }
+  .gcards { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
+  .gcard { background:#1a1f24; border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .gcard h3 { margin:0 0 8px; font-size:15px; color:var(--accent); }
+  .gcard .gl { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .keys { display:grid; grid-template-columns:repeat(3, 34px); gap:4px; }
+  kbd { display:inline-flex; align-items:center; justify-content:center; min-width:30px; height:30px; padding:0 6px; border-radius:6px; background:#e9e4d6; color:#1d1a14; font:700 14px/1 system-ui,sans-serif; box-shadow:0 3px 0 #8f8a7c; }
+  kbd.wide { min-width:120px; }
+  .cap { font-size:13px; color:#c9d1d7; line-height:1.9; }
+  .cap b { color:#fff; }
+  .tips { margin:0; padding-left:20px; font-size:14px; line-height:1.75; color:#d6dde2; }
+  .tips b { color:var(--accent); }
+  #hint { position:absolute; bottom:52px; left:50%; transform:translateX(-50%); display:flex; flex-direction:column; gap:4px; align-items:center; pointer-events:none; transition:opacity .6s; }
+  #hint div { background:rgba(15,18,21,.82); border:1px solid var(--line); border-radius:8px; padding:5px 12px; font-size:13px; white-space:nowrap; }
+  #hint b { color:var(--accent); }
+  @media (max-width:700px) { .gcards { grid-template-columns:1fr; } #hint div { font-size:11px; white-space:normal; } }
+  /* editor */
+  #edCanvas { background:#0e1114; border-radius:8px; width:100%; max-width:520px; aspect-ratio:1; display:block; margin:8px auto; touch-action:none; }
+  .lay { display:flex; justify-content:space-between; align-items:center; padding:4px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .lay button { padding:4px 10px; font-size:13px; }
+  @media (max-width:700px) {
+    .card { padding:12px; }
+    .seat { grid-template-columns:54px repeat(4, minmax(0,1fr)); gap:4px; }
+    select { font-size:12px; padding:5px 3px; }
+    .opts { grid-template-columns:repeat(2, minmax(0,1fr)); }
+    .pnl { width:118px; padding:3px 5px; font-size:10px; }
+    .cd { font-size:9px; }
+    #banner { font-size:34px; }
+  }
+</style>
+<link rel="stylesheet" href="lobby.css">
+</head>
+<body>
+<div id="game"></div>
+
+<div id="hud" class="hidden">
+  <div id="topbar"></div>
+  <div id="floaters"></div>
+  <div id="banner"></div>
+  <div id="hint"></div>
+  <div id="surface" class="hidden">
+    <div id="pathAlert" class="hidden"></div>
+    <div id="footing">
+      <svg aria-hidden="true" width="24" height="26" viewBox="0 0 24 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+        <path d="M12 1.5 22 7v12l-10 5.5L2 19V7Z"/>
+        <path id="fault" d="M14 3 9 11l6 3-5 9"/>
+      </svg>
+      <div><div class="surfaceText"><strong id="tileState"></strong><span id="tileAction"></span></div>
+      <div class="surfaceMeter"><i id="tileFill"></i></div></div>
+    </div>
+  </div>
+  <button id="pauseBtn">暫停（Esc）</button>
+</div>
+
+<div id="touch" class="hidden">
+  <div id="joyZone"><div class="joy hidden" id="joyBase"><div class="knob" id="joyKnob"></div></div></div>
+  <div id="aimZone"></div>
+  <div class="tbtn" id="btnRam">撞擊</div>
+  <div class="tbtn" id="btnCannon">大砲</div>
+  <div class="tbtn" id="btnMG">機槍</div>
+  <div class="tbtn" id="btnPauseT">暫停</div>
+  <div class="tbtn" id="btnTarget">換目標</div>
+</div>
+
+<main id="menu" class="screen" aria-label="對戰大廳">
+ <div class="hangar">
+  <header class="mast">
+   <div class="wordmark" lang="en"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-crosshair"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <circle cx="12" cy="12" r="10" />
+  <line x1="22" x2="18" y1="12" y2="12" />
+  <line x1="6" x2="2" y1="12" y2="12" />
+  <line x1="12" x2="12" y1="6" y2="2" />
+  <line x1="12" x2="12" y1="22" y2="18" />
+</svg><span>TANK <b>ARENA</b></span></div>
+   <nav class="homeNav" aria-label="主選單">
+    <span class="current" aria-current="page">對戰大廳</span>
+    <button id="btnEditor" title="編輯障礙物" aria-label="擂台編輯器"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-blocks"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2" />
+  <rect x="14" y="2" width="8" height="8" rx="1" />
+</svg><span>擂台編輯器</span></button>
+    <button id="btnHelp" aria-label="操作指南" title="操作指南"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-book-open"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 5v16" />
+  <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" />
+</svg><span>操作指南</span></button>
+   </nav>
+   <nav id="trail" class="hidden" aria-label="出戰步驟">
+    <button data-stage="0"><i>01</i><span>模式與擂台</span></button>
+    <button data-stage="1"><i>02</i><span>坦克與陣容</span></button>
+    <button data-stage="2"><i>03</i><span>擂台規則</span></button>
+    <button data-stage="3"><i>04</i><span>操作說明</span></button>
+   </nav>
+   <div class="tools">
+    <button id="btnStats" aria-label="本機戰績" title="本機戰績"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-trophy"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2" />
+  <path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2" />
+  <path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3" />
+  <path d="M4 22h16" />
+  <path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z" />
+  <path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3" />
+</svg><span>本機戰績</span></button>
+    <button id="audioToggle" title="音效" aria-label="音效" aria-pressed="true"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-volume-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" />
+  <path d="M16 9a5 5 0 0 1 0 6" />
+  <path d="M19.364 18.364a9 9 0 0 0 0-12.728" />
+</svg><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-volume-x"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z" />
+  <path d="m16.5 14.5 5-5" />
+  <path d="m16.5 9.5 5 5" />
+</svg></button>
+    <button id="preferences" aria-label="遊戲設定" title="遊戲設定"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-settings"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
+  <circle cx="12" cy="12" r="3" />
+</svg></button>
+   </div>
+  </header>
+  <div class="intro">
+   <h1 class="game-title" aria-label="擂台坦克對戰"><span>擂台<i aria-hidden="true"></i></span><strong>坦克對戰</strong></h1>
+   <p class="slogan">擊毀對手，或把他撞出擂台！</p>
+   <div class="rules"><span><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-timer"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <line x1="10" x2="14" y1="2" y2="2" />
+  <line x1="12" x2="15" y1="14" y2="11" />
+  <circle cx="12" cy="14" r="8" />
+</svg><span id="homeTime">每局 90 秒</span></span><span><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-flag"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" />
+</svg><span id="homeWins">先拿 2 勝</span></span></div>
+   <div class="quick" role="group" aria-label="快速對戰模式">
+    <button data-preset="solo"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-user-round"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <circle cx="12" cy="8" r="5" />
+  <path d="M20 21a8 8 0 0 0-16 0" />
+</svg>單人混戰</button>
+    <button data-preset="duo"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-users-round"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M14 21a6 6 0 0 0-12 0" />
+  <path d="M22 17a6 6 0 0 0-6-6 4 4 0 1 0-3.2-6.4" />
+  <circle cx="8" cy="11" r="4" />
+</svg>同機雙人</button>
+    <button data-preset="team"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-swords"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m13 19 6-6" />
+  <path d="M14.5 17.5 3.586 6.586A2 2 0 0 1 3 5.172V3h2.172a2 2 0 0 1 1.414.586L17.5 14.5" />
+  <path d="m14.828 6.172 2.586-2.586A2 2 0 0 1 18.828 3H21v2.172a2 2 0 0 1-.586 1.414l-2.586 2.586" />
+  <path d="m16 16 4 4" />
+  <path d="m19 21 2-2" />
+  <path d="m5 14 4 4" />
+  <path d="m5 21-2-2" />
+  <path d="M7.5 16.5 4 20" />
+</svg>2 對 2</button>
+   </div>
+  </div>
+  <div class="deployment">
+   <section class="battlefields" aria-label="擂台">
+    <div class="section-head"><h2><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-map"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" />
+  <path d="M15 5.764v15" />
+  <path d="M9 3.236v15" />
+</svg>選擇擂台</h2><span></span><button id="randomArena" data-arena="random"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-shuffle"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m18 14 4 4-4 4" />
+  <path d="m18 2 4 4-4 4" />
+  <path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22" />
+  <path d="M2 6h1.972a4 4 0 0 1 3.6 2.2" />
+  <path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45" />
+</svg>隨機擂台</button></div>
+    <div class="maps">
+     <button data-arena="sky"><img src="sky.webp" alt=""><span><b>高空平台</b><small>30 秒後外圈崩落</small><small class="compact">30 秒後崩落</small></span><i><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-check"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 6 9 17l-5-5" />
+</svg></i></button>
+     <button data-arena="cage"><img src="cage.webp" alt=""><span><b>八角籠</b><small>破壞圍網，撞出對手</small><small class="compact">破網推落</small></span><i><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-check"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 6 9 17l-5-5" />
+</svg></i></button>
+     <button data-arena="crack"><img src="crack.webp" alt=""><span><b>裂地擂台</b><small>砲擊打裂，車重壓塌</small><small class="compact">車重壓塌</small></span><i><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-check"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 6 9 17l-5-5" />
+</svg></i></button>
+    </div>
+   </section>
+   <section class="launch" aria-label="出戰">
+    <div id="lineup" aria-live="polite"></div>
+    <div class="battle-actions">
+     <button id="configure"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-graduation-cap"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />
+  <path d="M22 10v6" />
+  <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
+</svg>新手練習</button>
+     <button id="btnStart" class="go"><span>下一步</span><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-chevrons-right"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m6 17 5-5-5-5" />
+  <path d="m13 17 5-5-5-5" />
+</svg></button>
+    </div>
+   </section>
+  </div>
+  <div id="prep" class="hidden">
+   <section id="rosterPage" class="stepPage" aria-labelledby="rosterTitle">
+    <div class="prepHead"><h1 tabindex="-1" id="rosterTitle">選擇坦克</h1>
+      <label id="chooseLabel">選車席位 <select id="chooseSeat" aria-label="選車席位"></select></label></div>
+    <div class="vehicleRow" role="group" aria-label="坦克種類"><button class="vehicle" data-type="light" aria-pressed="false">
+      <span class="vTitle"><b>輕型</b><small>快速繞背</small></span>
+      <img src="light.webp" alt="">
+      <i class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12l5 5L20 6"/></svg></i>
+      <span class="vehicleSpec"></span>
+     </button><button class="vehicle" data-type="medium" aria-pressed="false">
+      <span class="vTitle"><b>平衡型</b><small>攻守兼備</small></span>
+      <img src="medium.webp" alt="">
+      <i class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12l5 5L20 6"/></svg></i>
+      <span class="vehicleSpec"></span>
+     </button><button class="vehicle" data-type="heavy" aria-pressed="false">
+      <span class="vTitle"><b>重型</b><small>強力推擠</small></span>
+      <img src="heavy.webp" alt="">
+      <i class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12l5 5L20 6"/></svg></i>
+      <span class="vehicleSpec"></span>
+     </button></div>
+    <div class="squadHead"><h2>參戰陣容</h2><span></span><div><label for="optMode">模式</label><select id="optMode"><option value="ffa">混戰</option><option value="2v2">分隊戰（各 1–2 台）</option></select></div></div>
+    <div id="rosterTable">
+     <div class="seat columns" aria-hidden="true"><span>席位</span><span>參戰者</span><span>操作方式 / AI 難度</span><span>坦克種類</span><span>隊伍</span></div>
+     <div id="seats"></div>
+    </div>
+    <p class="explain" id="seatInfo"></p>
+   </section>
+   <section id="rulesPage" class="stepPage hidden" aria-labelledby="rulesTitle">
+    <div class="prepHead"><h1 tabindex="-1" id="rulesTitle">擂台規則</h1></div>
+    <div class="ruleLayout">
+     <div class="arenaPreview"><img alt="" id="ruleArt"><div><h2 id="ruleName"></h2><p id="ruleTip"></p></div></div>
+     <div class="ruleFields">
+      <div class="ruleLine"><label>每局時間</label><div id="roundChoices" role="group" aria-label="每局時間">
+       <button data-seconds="60">60 秒</button><button data-seconds="90">90 秒</button><button data-seconds="120">120 秒</button></div></div>
+      <div class="ruleLine"><label>獲勝條件</label><div id="winChoices" role="group" aria-label="獲勝條件">
+       <button data-wins="1">先拿 1 勝</button><button data-wins="2">先拿 2 勝</button><button data-wins="3">先拿 3 勝</button></div></div>
+      <div class="fieldGrid"><div><label for="optArena">擂台</label><select id="optArena"><option value="sky">高空平台</option><option value="cage">八角籠</option><option value="crack">裂地擂台</option><option value="random">隨機</option></select></div><div><label for="optItems">道具頻率</label><select id="optItems"><option value="off">關閉</option><option value="low">少（每 20 秒）</option><option value="normal">正常（每 10 秒）</option><option value="high">多（每 5 秒）</option></select></div><div><label for="optObs">障礙物</label><select id="optObs"><option value="random">隨機生成</option><option value="fixed">地圖固定</option><option value="none">無障礙物</option><option value="custom">自訂配置</option></select></div><div><label for="optObsHp">障礙物耐久</label><select id="optObsHp"><option value="3">被打 3 次會碎</option><option value="5">被打 5 次會碎</option><option value="8">被打 8 次會碎</option><option value="0">打不壞（鋼塊）</option></select></div>
+        <div id="customWrap"><label for="optLayout">自訂配置</label><select id="optLayout"></select></div>
+      </div>
+      <button class="textLink" id="editLayout"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-blocks"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2" />
+  <rect x="14" y="2" width="8" height="8" rx="1" />
+</svg>編輯障礙物</button>
+     </div>
+    </div>
+   </section>
+   <section id="controlsPage" class="stepPage hidden" aria-labelledby="controlsTitle">
+    <div class="prepHead"><h1 tabindex="-1" id="controlsTitle">簡易操作說明</h1><button class="textLink" id="reviewPrefs">視角與操作設定</button></div>
+    <div class="readyLayout">
+     <div id="pilotGuide"></div>
+     <aside id="readyInfo" aria-label="本場設定">
+      <div class="arenaPreview"><img alt="" id="readyArt"><div><h2 id="readyName"></h2><p id="readyTip"></p></div></div>
+      <div id="readyRules"></div><div id="readyRoster"></div>
+     </aside>
+    </div>
+   </section>
+   <div class="prepFoot">
+    <div id="setupError" role="alert"></div>
+    <button id="stepBack"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 19l-7-7 7-7M5 12h15"/></svg>上一步</button>
+    <span id="stageInfo"></span>
+    <button id="stepNext" class="go"><span>下一步</span><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-chevrons-right"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m6 17 5-5-5-5" />
+  <path d="m13 17 5-5-5-5" />
+</svg></button>
+   </div>
+  </div>
+  <div id="menuErr" role="alert"></div>
+ </div>
+ <dialog id="setup" class="lobby-dialog" aria-labelledby="setupTitle">
+   <div class="dhead"><h2 id="setupTitle">遊戲設定</h2><button class="square" data-dismiss aria-label="關閉設定"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-x"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M18 6 6 18" />
+  <path d="m6 6 12 12" />
+</svg></button></div>
+   <section id="gameOptions">
+    <h3>視角與操作</h3>
+    <div class="opts">
+     <div><label for="optView">視角</label><select id="optView"><option value="fp">第一人稱＋小地圖</option><option value="top">俯視全場</option></select></div>
+     <div><label for="optKbMove">鍵盤移動方式</label><select id="optKbMove"><option value="dir">方向式</option><option value="tank">坦克式</option></select></div>
+     <div><label for="optTouchAim">手機自動瞄準</label><select id="optTouchAim"><option value="on">開，可手動瞄準</option><option value="off">關，手動瞄準</option></select></div>
+    </div>
+    <p class="explain" id="cameraNote"></p>
+    <h3>畫面與音效</h3>
+    <div class="opts">
+     <div><label for="optQuality">畫質</label><select id="optQuality"><option value="auto">自動</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></div>
+     <div><label for="optModel">坦克與道具外觀</label><select id="optModel"><option value="glb">寫實 3D 模型</option><option value="proc">簡易模型</option></select></div>
+     <div><label for="optSound">音效</label><select id="optSound"><option value="on">開</option><option value="off">關</option></select></div>
+    </div>
+    <button id="btnFx" class="textLink"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-monitor-cog"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 17v4" />
+  <path d="m14.305 7.53.923-.382" />
+  <path d="m15.228 4.852-.923-.383" />
+  <path d="m16.852 3.228-.383-.924" />
+  <path d="m16.852 8.772-.383.923" />
+  <path d="m19.148 3.228.383-.924" />
+  <path d="m19.53 9.696-.382-.924" />
+  <path d="m20.772 4.852.924-.383" />
+  <path d="m20.772 7.148.924.383" />
+  <path d="M22 13v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7" />
+  <path d="M8 21h8" />
+  <circle cx="18" cy="6" r="3" />
+</svg>進階畫面效果</button>
+   </section>
+
+   <div class="dfoot"><button class="primary" id="doneSetup">完成</button></div>
+ </dialog>
+ <dialog id="profile" class="lobby-dialog" aria-labelledby="statsTitle">
+   <div class="dhead"><h2 id="statsTitle">本機戰績</h2><button class="square" data-dismiss aria-label="關閉戰績"><svg aria-hidden="true" focusable="false"
+  class="lucide lucide-x"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M18 6 6 18" />
+  <path d="m6 6 12 12" />
+</svg></button></div>
+   <div id="statsLine"></div>
+   <p class="explain">戰績儲存在這個瀏覽器。任一真人獲勝即計入玩家勝場，擊落數合計所有真人玩家的成績。純電腦對戰也會計入總場次。</p>
+ </dialog>
+</main>
+
+<div id="editor" class="screen hidden">
+  <div class="card">
+    <h1>障礙物編輯</h1>
+    <div class="sub">點擊空白處放置，拖曳移動，長按或右鍵刪除。最多 10 個。圓點是出生點。</div>
+    <div class="opts">
+      <div><label for="edArena">預覽擂台</label><select id="edArena"><option value="sky">高空平台</option><option value="cage">八角籠</option><option value="crack">裂地擂台</option></select></div>
+      <div><label for="edName">配置名稱</label><input type="text" id="edName" maxlength="20" placeholder="例如：十字陣"></div>
+      <div style="display:flex;gap:6px;align-items:flex-end"><button id="edSave" class="primary">儲存並套用</button><button id="edClear">清除</button></div>
+    </div>
+    <canvas id="edCanvas" width="520" height="520"></canvas>
+    <div class="err" id="edErr"></div>
+    <h2>已存配置</h2>
+    <div id="edList"></div>
+    <div class="row"><button id="edBack">返回選單</button></div>
+  </div>
+</div>
+
+<div id="guide" class="screen hidden">
+  <div class="card">
+    <h1>怎麼玩</h1>
+    <div class="tabs"><button data-tab="ctrl" class="on">操作圖</button><button data-tab="tips">新手說明</button></div>
+    <div id="guideBody"></div>
+    <div class="row"><button id="guideClose">關閉</button></div>
+  </div>
+</div>
+
+<div id="fxPanel" class="screen side hidden">
+  <div class="card">
+    <h1>畫面效果</h1>
+    <div class="sub">每一項都能單獨開關，暫停時打開可以直接對照前後差別。預設值跟著畫質走。</div>
+    <div id="fxList"></div>
+    <div class="row"><button id="fxReset">恢復預設</button><button class="primary" id="fxClose">完成</button></div>
+  </div>
+</div>
+<div id="fps" class="hidden"></div>
+<canvas id="minimap" class="hidden" width="300" height="300"></canvas>
+
+<div id="pause" class="screen hidden">
+  <div class="card" style="max-width:340px;text-align:center">
+    <h1>暫停</h1>
+    <div class="row" style="justify-content:center;flex-direction:column">
+      <button class="primary" id="btnResume">繼續</button>
+      <button id="btnPauseHelp">操作說明</button>
+      <button id="btnPauseFx">畫面效果</button>
+      <button id="btnRestart">重新開始這場</button>
+      <button id="btnQuit">返回選單</button>
+    </div>
+  </div>
+</div>
+
+<div id="result" class="screen hidden">
+  <div class="card" style="max-width:420px;text-align:center">
+    <h1 id="resTitle">勝利</h1>
+    <div id="resBody" class="sub"></div>
+    <div class="row" style="justify-content:center">
+      <button class="primary" id="btnAgain">再來一場</button>
+      <button id="btnMenu">返回選單</button>
+    </div>
+  </div>
+</div>
+
+<div id="loading" class="screen hidden"><div class="card" style="max-width:420px;text-align:center" id="loadMsg">載入中…</div></div>
+<div id="rotateHint">請把手機橫放來玩</div>
+
+<script src="engine.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
