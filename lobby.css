@@ -541,3 +541,10 @@ body:has(#menu:not(.hidden)) #fps{display:none}
  #menu #stepNext {font-size:19px}
  .ruleFields,.ruleLayout,.readyLayout {gap:12px}
 }
+
+#menu #arenaView{font-size:clamp(13px,1vw,16px);min-height:36px;border:1px solid #ffffff40;background:#090f16a8;gap:7px;padding:0 10px;font-weight:600}
+#menu #arenaView:hover,#menu #arenaView[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+#menu .section-head button{flex-shrink:0;white-space:nowrap}
+@media(max-width:610px){#menu #arenaView,#menu #randomArena{padding:0 4px;gap:4px;font-size:13px;min-height:32px}#menu .section-head{gap:6px}}
+@media(max-width:375px){#menu .section-head button svg{display:none}#menu .section-head h2{font-size:14px}}
+@media(max-height:500px){#menu #arenaView{min-height:31px}}
